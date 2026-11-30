@@ -270,8 +270,11 @@ button.p:hover{color:#fff}
 .sheet td:first-child{font-weight:400}
 .sheet input[type=text]{min-width:110px}
 .sheet td.copy{min-width:320px}
-.sheet td.copy-ro{white-space:pre-wrap;min-width:320px}
+.sheet td.copy-ro{white-space:normal;min-width:280px;max-width:420px;vertical-align:top}
 .sheet textarea{margin-top:0;min-height:58px;font-size:13.5px;padding:6px 8px}
+.comms-copy-body{white-space:pre-wrap;line-height:1.35}
+.comms-copy:not(.open) .comms-copy-body{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.comms-copy-more{font:inherit;font-size:12px;font-weight:600;border:0;background:none;color:var(--action);cursor:pointer;padding:4px 0 0;margin:0;display:block}
 .plus{font:inherit;font-size:12.5px;padding:2px 9px;border-radius:20px;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);cursor:pointer;white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .chip{display:inline-flex;gap:4px;align-items:center;background:var(--red-soft);color:var(--red);padding:3px 4px 3px 11px;border-radius:20px;font-size:13px;font-weight:600}
@@ -1935,7 +1938,8 @@ function commsWarn(r){
  getBanned().forEach(function(b){if(b&&copy.indexOf(b.toLowerCase())>-1)w.push('contains blocked claim “'+b+'”')});
  if(r.status==="Posted"&&!r.checked)w.push("marked posted without the pre-post check");
  if(r.status==="Posted"&&!r.code)w.push("posted without a link code");
- if(isTemporaryCommsImage(r.imageUrl))w.push("image URL is temporary — save permanently or upload");
+ if(isLocalCommsImage(r.imageUrl))w.push("image URL points at localhost — upload the file");
+ else if(isTemporaryCommsImage(r.imageUrl))w.push("image URL is temporary — save permanently or upload");
  return w.join(", ");
 }
 var MONTHS=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
@@ -1986,26 +1990,37 @@ function commsHref(u){
 function isPermanentCommsImage(u){
  return /\/storage\/v1\/object\/public\/comms-images\//i.test(String(u||""));
 }
+function isLocalCommsImage(u){
+ u=String(u||"").trim();if(!u)return false;
+ try{
+  var p=new URL(commsHref(u)||u),h=p.hostname.toLowerCase();
+  return h==="localhost"||h==="127.0.0.1"||h==="[::1]"||h==="::1"||h==="0.0.0.0";
+ }catch(e){return /localhost|127\.0\.0\.1/i.test(u)}
+}
 function isTemporaryCommsImage(u){
  u=String(u||"");
  if(!u||isPermanentCommsImage(u))return false;
- return /gtm-studio\.onrender\.com\/api\/download-image/i.test(u)||/\/api\/download-image\//i.test(u);
+ return /gtm-studio\.onrender\.com\/api\/download-image/i.test(u)||/\/api\/download-image\//i.test(u)||isLocalCommsImage(u);
 }
 function commsImageStatusHtml(u){
  if(isPermanentCommsImage(u))return '<span class="hint">Saved permanently</span>';
+ if(isLocalCommsImage(u))return '<span class="flag">Local link — upload the file</span>';
  if(isTemporaryCommsImage(u))return '<span class="flag">Temporary — save permanently</span>';
  return "";
 }
 function commsImageActionsHtml(i,u){
  var h='<div class="comms-img-actions" data-img-row="'+i+'">';
  h+='<label class="b"><input type="file" accept="image/*" data-img-upload="'+i+'">Upload</label>';
- if(commsHref(u)&&!isPermanentCommsImage(u))h+='<button type="button" class="b" data-img-keep="'+i+'">Save permanently</button>';
- if(commsHref(u))h+=commsLinkHtml(u,"Download image",{download:1});
+ if(commsHref(u)&&!isPermanentCommsImage(u)&&!isLocalCommsImage(u))h+='<button type="button" class="b" data-img-keep="'+i+'">Save permanently</button>';
+ if(commsHref(u)&&!isLocalCommsImage(u))h+=commsLinkHtml(u,"Download image",{download:1});
  h+=commsImageStatusHtml(u);
  h+='</div>';
  return h;
 }
 function mirrorCommsImage(opts){
+ if(opts.url&&isLocalCommsImage(opts.url)){
+  return Promise.reject(new Error("That image URL points at localhost. The live site can’t reach your machine — download the PNG from Studio and use Upload instead."));
+ }
  return freshToken().then(function(){
   if(!token)return Promise.reject(new Error("Sign in to save images permanently."));
   var headers={"Authorization":"Bearer "+token,"apikey":SB_KEY},body;
@@ -2095,8 +2110,8 @@ function bindCommsImageTools(root){
 }
 function keepAllCommsImages(){
  var rows=getArr("comms"),todo=[];
- rows.forEach(function(r,i){if(isTemporaryCommsImage(r.imageUrl)&&commsHref(r.imageUrl))todo.push(i)});
- if(!todo.length){alert("No temporary GTM Studio image links to save. Upload new images or paste a Studio URL, then Save permanently.");return}
+ rows.forEach(function(r,i){if(isTemporaryCommsImage(r.imageUrl)&&!isLocalCommsImage(r.imageUrl)&&commsHref(r.imageUrl))todo.push(i)});
+ if(!todo.length){alert("No public temporary image links to save. Localhost Studio links can’t be mirrored online — use Upload for those.");return}
  var btn=document.getElementById("commsKeepImgs");
  if(btn){btn.disabled=true;btn.textContent="Saving…"}
  var i=0,ok=0,fail=0;
@@ -2130,6 +2145,28 @@ function commsCell(r,f){
  if(f==="postedAt")return r.postedAt?new Date(r.postedAt).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
  return r[f]==null?"":String(r[f]);
 }
+function commsCopyNeedsMore(t){
+ t=String(t||"");
+ if(!t)return false;
+ return t.split(/\r?\n/).length>4||t.length>220;
+}
+function commsCopyHtml(t){
+ t=String(t||"");
+ if(!t)return "";
+ var body='<div class="comms-copy-body">'+esc(t)+'</div>';
+ if(!commsCopyNeedsMore(t))return '<div class="comms-copy">'+body+'</div>';
+ return '<div class="comms-copy">'+body+'<button type="button" class="comms-copy-more" data-comms-more="1">Read more</button></div>';
+}
+function bindCommsCopyMore(root){
+ if(!root)return;
+ root.querySelectorAll("[data-comms-more]").forEach(function(btn){
+  if(btn.dataset.bound)return;btn.dataset.bound="1";
+  btn.addEventListener("click",function(){
+   var wrap=btn.closest(".comms-copy"),open=wrap.classList.toggle("open");
+   btn.textContent=open?"Show less":"Read more";
+  });
+ });
+}
 function commsInput(s,r,i){
  var v=r[s.f],id=i+'|'+s.f,lab=' aria-label="'+esc(s.l)+'"';
  if(s.t==="textarea")return '<textarea data-sc="'+id+'"'+lab+'>'+esc(v)+'</textarea>';
@@ -2151,7 +2188,8 @@ function renderCommsSheet(){
    t+='<tr>'+COMMS_COLS.map(function(c){
     var cls=c[1]==="copy"?' class="copy-ro"':(c[1]==="replies"||c[1]==="signups")?' class="num"':!c[1]?' class="flag"':'';
     var cell;
-    if(c[1]==="url")cell=commsLinkHtml(x.r.url,x.r.url?"Open post":"");
+    if(c[1]==="copy")cell=commsCopyHtml(x.r.copy);
+    else if(c[1]==="url")cell=commsLinkHtml(x.r.url,x.r.url?"Open post":"");
     else if(c[1]==="imageUrl"){
      cell=commsHref(x.r.imageUrl)?commsLinkHtml(x.r.imageUrl,"Download image",{download:1})+" "+commsImageStatusHtml(x.r.imageUrl):"";
     }else cell=esc(commsCell(x.r,c[1]));
@@ -2160,8 +2198,9 @@ function renderCommsSheet(){
   });
   el.innerHTML=t+'</tbody></table>';
   bindCommsImageDownloads(el);
+  bindCommsCopyMore(el);
   return;
- }
+}
  var h='<table class="mini-table sheet"><thead><tr>'+COMMS_COLS.map(function(c){return '<th>'+c[0]+'</th>'}).join("")+'<th></th></tr></thead><tbody>';
  list.forEach(function(x){
   h+='<tr>'+COMMS_SPECS.map(function(s){

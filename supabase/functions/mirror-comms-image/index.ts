@@ -60,14 +60,28 @@ Deno.serve(async (req) => {
       if (sourceUrl.protocol !== "http:" && sourceUrl.protocol !== "https:") {
         return json({ error: "Only http(s) image URLs are allowed." }, 400);
       }
+      if (isPrivateHost(sourceUrl.hostname)) {
+        return json({
+          error:
+            "That image URL points at localhost. The server can’t reach your machine — download the PNG from Studio and use Upload instead.",
+        }, 400);
+      }
       // Already in our permanent bucket — return as-is.
       if (source.includes(`/storage/v1/object/public/${BUCKET}/`)) {
         return json({ ok: true, url: source, alreadyPermanent: true });
       }
 
-      const res = await fetch(sourceUrl.href, {
-        headers: { Accept: "image/*,application/octet-stream;q=0.9,*/*;q=0.8" },
-      });
+      let res: Response;
+      try {
+        res = await fetch(sourceUrl.href, {
+          headers: { Accept: "image/*,application/octet-stream;q=0.9,*/*;q=0.8" },
+        });
+      } catch (e) {
+        return json({
+          error:
+            `Could not reach that image URL (${String(e)}). If it’s a GTM Studio link, use the public Studio URL or Upload the file.`,
+        }, 502);
+      }
       if (!res.ok) {
         const text = await res.text();
         let detail = `HTTP ${res.status}`;
@@ -108,6 +122,18 @@ Deno.serve(async (req) => {
     return json({ error: String(e) }, 500);
   }
 });
+
+function isPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return (
+    h === "localhost" ||
+    h === "127.0.0.1" ||
+    h === "::1" ||
+    h === "[::1]" ||
+    h === "0.0.0.0" ||
+    h.endsWith(".local")
+  );
+}
 
 function extForMime(mime: string): string {
   if (mime.includes("jpeg") || mime.includes("jpg")) return "jpg";

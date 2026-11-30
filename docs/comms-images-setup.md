@@ -40,3 +40,5 @@ npx supabase functions deploy mirror-comms-image
 | Paste Studio download link | Temporary until you Save permanently or Upload |
 
 If Save permanently fails with “Image not found”, the Studio file is already gone — regenerate the graphic and **Upload** the file instead of relying on the old link.
+
+**Do not paste `http://localhost:3030/…` links into the live site.** The server can’t reach your laptop. Save the PNG from Studio and use **Upload**.
