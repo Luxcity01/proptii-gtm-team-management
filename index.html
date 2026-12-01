@@ -1018,7 +1018,7 @@ footer{max-width:1200px;margin:0 auto;padding:30px 24px 60px;color:var(--ink-3);
       <li>In landlord groups and forums, a person posts it by hand. Scheduling is fine for your own LinkedIn and company pages.</li>
       <li>The link carries a code, so any sign-up it produces shows up in the scorecard.</li>
     </ul>
-    <p class="hint">Tick the pre-post check on each item once these are done. Anything marked posted without it is flagged. Image links from GTM Studio are temporary — use <strong>Upload</strong> or <strong>Save permanently</strong> so the file lives in Supabase Storage (see <code>docs/comms-images-setup.md</code>).</p>
+    <p class="hint">Tick the pre-post check on each item once these are done. Anything marked posted without it is flagged. Pasted GTM Studio image links are stored in Supabase automatically when you leave the field; use <strong>Upload</strong> for localhost files (see <code>docs/comms-images-setup.md</code>).</p>
     <div class="comms-bar" id="commsBar">
       <div class="field">
         <label for="commsWeekSelect">Date</label>
@@ -1898,7 +1898,7 @@ function recEditor(key,specs,elId,opts){
      var ov=Array.isArray(o)?o[0]:o,ol=Array.isArray(o)?o[1]:o;
      return '<option value="'+esc(ov)+'"'+(String(v)===String(ov)?' selected':'')+'>'+esc(ol)+'</option>'}).join("")+'</select>';
    else if(s.t==="check")h+='<input type="checkbox" data-r="'+id+'"'+(v?' checked':'')+' aria-label="'+esc(s.l)+'">';
-   else h+='<input type="'+(s.t==="number"?"number":"text")+'" data-r="'+id+'" value="'+esc(v)+'" placeholder="'+esc(s.p||"")+'">';
+   else h+='<input type="'+(s.t==="number"?"number":s.t==="url"?"url":"text")+'" data-r="'+id+'" value="'+esc(v)+'" placeholder="'+esc(s.p||"")+'">';
    h+='</div>';
   });
   h+='<div class="recact'+(opts.actFull?' full':'')+'">'+(opts.extra?opts.extra(r,i):'')+'<button class="del" data-rdel="'+key+'|'+i+'" aria-label="Remove">&times;</button></div></div>';
@@ -1922,6 +1922,7 @@ function recEditor(key,specs,elId,opts){
 var COMMS_SPECS=[
  {f:"date",l:"Date",t:"text",p:"e.g. 12 Nov"},
  {f:"channel",l:"Channel",t:"select",o:CHANNELS},
+ {f:"source",l:"Source",t:"url",p:"https://…"},
  {f:"audience",l:"Audience",t:"select",o:AUDIENCES},
  {f:"owner",l:"Owner",t:"select",o:[["ceo","CEO"],["eng","Head of Eng"],["pm","PM / FE"],["ux","UI/UX"]]},
  {f:"status",l:"Status",t:"select",o:["Draft","Approved","Posted"]},
@@ -1930,8 +1931,8 @@ var COMMS_SPECS=[
  {f:"checked",l:"Pre-post check done",t:"check"},
  {f:"replies",l:"Replies",t:"number"},
  {f:"signups",l:"Sign-ups",t:"number"},
- {f:"url",l:"Link to the post",t:"text",p:"Once posted"},
- {f:"imageUrl",l:"Image URL",t:"text",p:"Paste Studio link, or upload below"}
+ {f:"url",l:"Link to the post",t:"url",p:"https://…"},
+ {f:"imageUrl",l:"Image URL",t:"url",p:"Paste Studio link, or upload below"}
 ];
 function commsWarn(r){
  var w=[],copy=(r.copy||"").toLowerCase();
@@ -1939,7 +1940,7 @@ function commsWarn(r){
  if(r.status==="Posted"&&!r.checked)w.push("marked posted without the pre-post check");
  if(r.status==="Posted"&&!r.code)w.push("posted without a link code");
  if(isLocalCommsImage(r.imageUrl))w.push("image URL points at localhost — upload the file");
- else if(isTemporaryCommsImage(r.imageUrl))w.push("image URL is temporary — save permanently or upload");
+ else if(isTemporaryCommsImage(r.imageUrl))w.push("image URL is temporary — leave the field to auto-save, or upload");
  return w.join(", ");
 }
 var MONTHS=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
@@ -1981,7 +1982,7 @@ function renderCommsFilter(){
  statusSel.innerHTML=st;
  statusSel.onchange=function(){S.commsFilter=statusSel.value;save();renderComms()};
 }
-var COMMS_COLS=[["Date","date"],["Channel","channel"],["Audience","audience"],["Owner","owner"],["Status","status"],["Copy","copy"],["Link code","code"],["Pre-post check","checked"],["Replies","replies"],["Sign-ups","signups"],["Link to the post","url"],["Image URL","imageUrl"],["Posted at","postedAt"],["Warnings",""]];
+var COMMS_COLS=[["Date","date"],["Channel","channel"],["Source","source"],["Audience","audience"],["Owner","owner"],["Status","status"],["Copy","copy"],["Link code","code"],["Pre-post check","checked"],["Replies","replies"],["Sign-ups","signups"],["Link to the post","url"],["Image URL","imageUrl"],["Posted at","postedAt"],["Warnings",""]];
 function commsHref(u){
  u=String(u||"").trim();if(!u)return "";
  if(!/^https?:\/\//i.test(u))u="https://"+u;
@@ -2002,20 +2003,44 @@ function isTemporaryCommsImage(u){
  if(!u||isPermanentCommsImage(u))return false;
  return /gtm-studio\.onrender\.com\/api\/download-image/i.test(u)||/\/api\/download-image\//i.test(u)||isLocalCommsImage(u);
 }
-function commsImageStatusHtml(u){
- if(isPermanentCommsImage(u))return '<span class="hint">Saved permanently</span>';
+function commsImageStatusHtml(u,saving){
+ if(saving)return '<span class="hint">Saving…</span>';
  if(isLocalCommsImage(u))return '<span class="flag">Local link — upload the file</span>';
- if(isTemporaryCommsImage(u))return '<span class="flag">Temporary — save permanently</span>';
+ if(isTemporaryCommsImage(u))return '<span class="flag">Temporary</span>';
  return "";
 }
-function commsImageActionsHtml(i,u){
+function commsImageActionsHtml(i,u,saving){
  var h='<div class="comms-img-actions" data-img-row="'+i+'">';
  h+='<label class="b"><input type="file" accept="image/*" data-img-upload="'+i+'">Upload</label>';
- if(commsHref(u)&&!isPermanentCommsImage(u)&&!isLocalCommsImage(u))h+='<button type="button" class="b" data-img-keep="'+i+'">Save permanently</button>';
  if(commsHref(u)&&!isLocalCommsImage(u))h+=commsLinkHtml(u,"Download image",{download:1});
- h+=commsImageStatusHtml(u);
+ h+=commsImageStatusHtml(u,saving);
  h+='</div>';
  return h;
+}
+var commsImgSaving={};
+function refreshCommsImageActions(i,root,saving){
+ var rows=getArr("comms"),u=rows[i]&&rows[i].imageUrl,box=(root||document).querySelector('[data-img-row="'+i+'"]');
+ if(!box)return;
+ box.outerHTML=commsImageActionsHtml(i,u,!!saving);
+ bindCommsImageTools(root||document);
+}
+function maybeAutoKeepCommsImage(i,root){
+ var rows=getArr("comms");if(!rows[i])return;
+ var url=commsHref(rows[i].imageUrl);
+ if(!url||isPermanentCommsImage(url)||isLocalCommsImage(url)||!isTemporaryCommsImage(url)){
+  refreshCommsImageActions(i,root,false);return;
+ }
+ if(commsImgSaving[i])return;
+ commsImgSaving[i]=1;
+ refreshCommsImageActions(i,root,true);
+ mirrorCommsImage({url:url}).then(function(perm){
+  delete commsImgSaving[i];
+  setCommsImageUrl(i,perm,true);
+ }).catch(function(err){
+  delete commsImgSaving[i];
+  refreshCommsImageActions(i,root,false);
+  alert(err&&err.message?err.message:"Couldn’t save this image automatically. Use Upload instead.");
+ });
 }
 function mirrorCommsImage(opts){
  if(opts.url&&isLocalCommsImage(opts.url)){
@@ -2066,7 +2091,7 @@ function bindCommsImageDownloads(root){
    }).then(function(){a.textContent=label||"Download image"}).catch(function(err){
     a.textContent=label||"Download image";
     var tip=isTemporaryCommsImage(href)
-     ?" This is a temporary GTM Studio link. Open Edit, then Upload the file or click Save permanently (docs/comms-images-setup.md)."
+     ?" This is a temporary GTM Studio link. Open Edit and use Upload (docs/comms-images-setup.md)."
      :" Try Upload under Image URL instead.";
     alert("Couldn’t download this image.\n\n"+(err&&err.message?err.message:"Request failed")+"."+tip);
    });
@@ -2076,21 +2101,6 @@ function bindCommsImageDownloads(root){
 function bindCommsImageTools(root){
  if(!root)return;
  bindCommsImageDownloads(root);
- root.querySelectorAll("[data-img-keep]").forEach(function(btn){
-  if(btn.dataset.bound)return;btn.dataset.bound="1";
-  btn.addEventListener("click",function(){
-   var i=+btn.dataset.imgKeep,rows=getArr("comms"),url=rows[i]&&commsHref(rows[i].imageUrl);
-   if(!url){alert("Paste an image URL first.");return}
-   if(isPermanentCommsImage(url)){alert("This image is already saved permanently.");return}
-   btn.disabled=true;btn.textContent="Saving…";
-   mirrorCommsImage({url:url}).then(function(perm){
-    setCommsImageUrl(i,perm,true);
-   }).catch(function(err){
-    btn.disabled=false;btn.textContent="Save permanently";
-    alert(err&&err.message?err.message:"Couldn’t save this image permanently.");
-   });
-  });
- });
  root.querySelectorAll("[data-img-upload]").forEach(function(inp){
   if(inp.dataset.bound)return;inp.dataset.bound="1";
   inp.addEventListener("change",function(){
@@ -2136,7 +2146,17 @@ function commsLinkHtml(u,label,opts){
   var file=name||(href.split("/").pop()||"image").split("?")[0]||"image";
   return '<a href="'+esc(href)+'" class="comms-img-dl" data-comms-dl="1" data-filename="'+esc(file)+'" download="'+esc(file)+'">'+esc(text)+'</a>';
  }
- return '<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(text)+'</a>';
+ return '<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" data-comms-ext="1">'+esc(text)+'</a>';
+}
+function bindCommsExternalLinks(root){
+ if(!root)return;
+ root.querySelectorAll("a[data-comms-ext]").forEach(function(a){
+  if(a.dataset.bound)return;a.dataset.bound="1";
+  a.addEventListener("click",function(e){
+   e.preventDefault();
+   window.open(a.href,"_blank","noopener,noreferrer");
+  });
+ });
 }
 function commsCell(r,f){
  if(!f)return commsWarn(r);
@@ -2174,7 +2194,8 @@ function commsInput(s,r,i){
   var ov=Array.isArray(o)?o[0]:o,ol=Array.isArray(o)?o[1]:o;
   return '<option value="'+esc(ov)+'"'+(String(v)===String(ov)?' selected':'')+'>'+esc(ol)+'</option>'}).join("")+'</select>';
  if(s.t==="check")return '<input type="checkbox" data-sc="'+id+'"'+(v?' checked':'')+lab+'>';
- if(s.f==="imageUrl")return '<input type="text" data-sc="'+id+'" value="'+esc(v)+'" placeholder="'+esc(s.p||"")+'"'+lab+'>'+commsImageActionsHtml(i,v);
+ if(s.f==="imageUrl")return '<input type="url" data-sc="'+id+'" value="'+esc(v)+'" placeholder="'+esc(s.p||"")+'"'+lab+'>'+commsImageActionsHtml(i,v);
+ if(s.f==="source"||s.f==="url")return '<input type="url" data-sc="'+id+'" value="'+esc(v)+'" placeholder="'+esc(s.p||"")+'"'+lab+'>';
  return '<input type="'+(s.t==="number"?"number":"text")+'" data-sc="'+id+'" value="'+esc(v)+'" placeholder="'+esc(s.p||"")+'"'+lab+'>';
 }
 var sheetEdit=false;
@@ -2189,6 +2210,7 @@ function renderCommsSheet(){
     var cls=c[1]==="copy"?' class="copy-ro"':(c[1]==="replies"||c[1]==="signups")?' class="num"':!c[1]?' class="flag"':'';
     var cell;
     if(c[1]==="copy")cell=commsCopyHtml(x.r.copy);
+    else if(c[1]==="source")cell=commsLinkHtml(x.r.source,x.r.source?"Open source":"");
     else if(c[1]==="url")cell=commsLinkHtml(x.r.url,x.r.url?"Open post":"");
     else if(c[1]==="imageUrl"){
      cell=commsHref(x.r.imageUrl)?commsLinkHtml(x.r.imageUrl,"Download image",{download:1})+" "+commsImageStatusHtml(x.r.imageUrl):"";
@@ -2198,6 +2220,7 @@ function renderCommsSheet(){
   });
   el.innerHTML=t+'</tbody></table>';
   bindCommsImageDownloads(el);
+  bindCommsExternalLinks(el);
   bindCommsCopyMore(el);
   return;
 }
@@ -2206,6 +2229,7 @@ function renderCommsSheet(){
   h+='<tr>'+COMMS_SPECS.map(function(s){
    var inner=commsInput(s,x.r,x.i);
    if(s.f==="url"&&commsHref(x.r.url))inner+='<div class="hint" style="margin-top:4px">'+commsLinkHtml(x.r.url,"Open post")+'</div>';
+   if(s.f==="source"&&commsHref(x.r.source))inner+='<div class="hint" style="margin-top:4px">'+commsLinkHtml(x.r.source,"Open source")+'</div>';
    return '<td'+(s.f==="copy"?' class="copy"':'')+'>'+inner+'</td>';
   }).join("")
    +'<td data-posted="'+x.i+'">'+esc(commsCell(x.r,"postedAt"))+'</td>'
@@ -2214,6 +2238,7 @@ function renderCommsSheet(){
  });
  el.innerHTML=h+'</tbody></table>';
  bindCommsImageTools(el);
+ bindCommsExternalLinks(el);
  el.querySelectorAll("[data-sc]").forEach(function(inp){
   var p=inp.dataset.sc.split("|"),i=+p[0],f=p[1];
   function apply(){
@@ -2227,11 +2252,7 @@ function renderCommsSheet(){
    renderStats();
   }
   inp.addEventListener((inp.type==="checkbox"||inp.tagName==="SELECT")?"change":"input",apply);
-  if(f==="imageUrl")inp.addEventListener("blur",function(){
-   apply();
-   var rows=getArr("comms"),box=el.querySelector('[data-img-row="'+i+'"]');
-   if(box&&rows[i]){box.outerHTML=commsImageActionsHtml(i,rows[i].imageUrl);bindCommsImageTools(el)}
-  });
+  if(f==="imageUrl")inp.addEventListener("blur",function(){apply();maybeAutoKeepCommsImage(i,el)});
  });
  el.querySelectorAll("[data-sdel]").forEach(function(b){
   b.addEventListener("click",function(){var rows=getArr("comms");rows.splice(+b.dataset.sdel,1);S.comms=rows;save();renderComms()});
@@ -2275,16 +2296,19 @@ function renderComms(){
    renderStats();
   },
   after:function(el){
+   el.querySelectorAll('input[data-r$="|source"]').forEach(function(inp){
+    if(inp.parentNode.querySelector("[data-source-open]"))return;
+    var i=+inp.dataset.r.split("|")[1],href=commsHref(getArr("comms")[i]&&getArr("comms")[i].source);
+    if(href)inp.insertAdjacentHTML("afterend",'<div class="hint" style="margin-top:4px" data-source-open="1">'+commsLinkHtml(href,"Open source")+'</div>');
+   });
    el.querySelectorAll('input[data-r$="|imageUrl"]').forEach(function(inp){
     if(inp.parentNode.querySelector("[data-img-row]"))return;
     var i=+inp.dataset.r.split("|")[1],rows=getArr("comms");
     inp.insertAdjacentHTML("afterend",commsImageActionsHtml(i,rows[i]&&rows[i].imageUrl));
-    inp.addEventListener("blur",function(){
-     var box=el.querySelector('[data-img-row="'+i+'"]'),r=getArr("comms")[i];
-     if(box&&r){box.outerHTML=commsImageActionsHtml(i,r.imageUrl);bindCommsImageTools(el)}
-    });
+    inp.addEventListener("blur",function(){maybeAutoKeepCommsImage(i,el)});
    });
    bindCommsImageTools(el);
+   bindCommsExternalLinks(el);
   },
   rerender:renderComms
  });
@@ -2295,7 +2319,7 @@ function renderComms(){
 document.getElementById("addComms").addEventListener("click",function(){
  var sel=commsWeekSel(),date="";
  if(sel!=="all"&&sel!=="none"){var t=new Date(),w=+sel,dd=(weekNo(t)===w&&t.getDay()>=1&&t.getDay()<=5)?t:dayDate(w*5);date=dd.getDate()+" "+dd.toLocaleDateString("en-GB",{month:"short"})}
- var rows=getArr("comms");rows.unshift({date:date,channel:"",audience:"Landlords",owner:"pm",status:"Draft",copy:"",code:"",checked:0,replies:"",signups:"",url:"",imageUrl:""});
+ var rows=getArr("comms");rows.unshift({date:date,channel:"",source:"",audience:"Landlords",owner:"pm",status:"Draft",copy:"",code:"",checked:0,replies:"",signups:"",url:"",imageUrl:""});
  S.comms=rows;S.commsFilter="All";sheetEdit=true;save();renderComms();
 });
 
@@ -2327,7 +2351,7 @@ function calMissing(){
 document.getElementById("loadCal").addEventListener("click",function(){
  var rows=getArr("comms");
  calMissing().forEach(function(c){
-  rows.push({date:c[0],channel:c[1],audience:c[2],owner:c[3],status:"Draft",copy:"BRIEF: "+c[5],code:c[4],checked:0,replies:"",signups:"",url:"",imageUrl:""});
+  rows.push({date:c[0],channel:c[1],source:"",audience:c[2],owner:c[3],status:"Draft",copy:"BRIEF: "+c[5],code:c[4],checked:0,replies:"",signups:"",url:"",imageUrl:""});
  });
  S.comms=rows;S.commsFilter="All";S.commsWeek="all";S.commsView="sheet";save();renderComms();
 });

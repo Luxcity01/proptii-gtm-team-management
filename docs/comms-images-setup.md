@@ -24,8 +24,8 @@ npx supabase functions deploy mirror-comms-image
 ### 3. Confirm
 
 1. Soft-refresh the GTM tracker and sign in.
-2. Comms log → **Edit** a row → under **Image URL**, click **Upload** (preferred) or paste a live Studio URL and **Save permanently**.
-3. The field should become a `…/storage/v1/object/public/comms-images/…` URL with **Saved permanently**.
+2. Comms log → **Edit** a row → under **Image URL**, paste a live Studio URL and leave the field (it auto-saves to Storage), or click **Upload**.
+3. The field should become a `…/storage/v1/object/public/comms-images/…` URL.
 4. **Download image** should work after a Render restart of GTM Studio.
 
 **Save images** in the toolbar walks every temporary Studio link still in the log and mirrors each one that still exists on the server.
@@ -35,9 +35,8 @@ npx supabase functions deploy mirror-comms-image
 | Action | Result |
 |---|---|
 | **Upload** | File goes straight to Storage; Image URL is permanent |
-| **Save permanently** | Fetches the current URL server-side and stores a copy |
+| Paste Studio download link | Auto-saved to Storage when you leave the Image URL field |
 | Paste Drive / Dropbox / CDN | Leave as-is (already durable) |
-| Paste Studio download link | Temporary until you Save permanently or Upload |
 
 If Save permanently fails with “Image not found”, the Studio file is already gone — regenerate the graphic and **Upload** the file instead of relying on the old link.
 
